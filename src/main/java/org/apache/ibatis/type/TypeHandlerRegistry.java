@@ -15,6 +15,12 @@
  */
 package org.apache.ibatis.type;
 
+import org.apache.ibatis.binding.MapperMethod.ParamMap;
+import org.apache.ibatis.io.ResolverUtil;
+import org.apache.ibatis.io.Resources;
+import org.apache.ibatis.reflection.TypeParameterResolver;
+import org.apache.ibatis.session.Configuration;
+
 import java.io.InputStream;
 import java.io.Reader;
 import java.lang.reflect.Constructor;
@@ -25,33 +31,11 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Time;
 import java.sql.Timestamp;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.Month;
-import java.time.OffsetDateTime;
-import java.time.OffsetTime;
-import java.time.Year;
-import java.time.YearMonth;
-import java.time.ZonedDateTime;
+import java.time.*;
 import java.time.chrono.JapaneseDate;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Date;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.Map.Entry;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
-import org.apache.ibatis.binding.MapperMethod.ParamMap;
-import org.apache.ibatis.io.ResolverUtil;
-import org.apache.ibatis.io.Resources;
-import org.apache.ibatis.reflection.TypeParameterResolver;
-import org.apache.ibatis.session.Configuration;
 
 /**
  * @author Clinton Begin
@@ -59,6 +43,7 @@ import org.apache.ibatis.session.Configuration;
  */
 public final class TypeHandlerRegistry {
 
+  // 枚举专用，效率更高
   private final Map<JdbcType, TypeHandler<?>> jdbcTypeHandlerMap = new EnumMap<>(JdbcType.class);
   private final Map<Type, Map<JdbcType, TypeHandler<?>>> typeHandlerMap = new ConcurrentHashMap<>();
   private final ConcurrentHashMap<Type, Constructor<?>> smartHandlers = new ConcurrentHashMap<>();
@@ -79,9 +64,7 @@ public final class TypeHandlerRegistry {
   /**
    * The constructor that pass the MyBatis configuration.
    *
-   * @param configuration
-   *          a MyBatis configuration
-   *
+   * @param configuration a MyBatis configuration
    * @since 3.5.4
    */
   public TypeHandlerRegistry(Configuration configuration) {
@@ -89,14 +72,14 @@ public final class TypeHandlerRegistry {
     // override the default handler (e.g. `register(boolean.class, null, new YNBooleanTypeHandler())` or register a
     // custom handler for a specific Java-JDBC type combination (e.g. `register(boolean.class, JdbcType.CHAR, new
     // YNBooleanTypeHandler())`).
-    register(new Type[] { Boolean.class, boolean.class }, new JdbcType[] { null }, BooleanTypeHandler.INSTANCE);
-    register(new Type[] { Byte.class, byte.class }, new JdbcType[] { null }, ByteTypeHandler.INSTANCE);
-    register(new Type[] { Short.class, short.class }, new JdbcType[] { null }, ShortTypeHandler.INSTANCE);
-    register(new Type[] { Integer.class, int.class }, new JdbcType[] { null }, IntegerTypeHandler.INSTANCE);
-    register(new Type[] { Long.class, long.class }, new JdbcType[] { null }, LongTypeHandler.INSTANCE);
-    register(new Type[] { Float.class, float.class }, new JdbcType[] { null }, FloatTypeHandler.INSTANCE);
-    register(new Type[] { Double.class, double.class }, new JdbcType[] { null }, DoubleTypeHandler.INSTANCE);
-    register(new Type[] { Character.class, char.class }, new JdbcType[] { null }, new CharacterTypeHandler());
+    register(new Type[]{Boolean.class, boolean.class}, new JdbcType[]{null}, BooleanTypeHandler.INSTANCE);
+    register(new Type[]{Byte.class, byte.class}, new JdbcType[]{null}, ByteTypeHandler.INSTANCE);
+    register(new Type[]{Short.class, short.class}, new JdbcType[]{null}, ShortTypeHandler.INSTANCE);
+    register(new Type[]{Integer.class, int.class}, new JdbcType[]{null}, IntegerTypeHandler.INSTANCE);
+    register(new Type[]{Long.class, long.class}, new JdbcType[]{null}, LongTypeHandler.INSTANCE);
+    register(new Type[]{Float.class, float.class}, new JdbcType[]{null}, FloatTypeHandler.INSTANCE);
+    register(new Type[]{Double.class, double.class}, new JdbcType[]{null}, DoubleTypeHandler.INSTANCE);
+    register(new Type[]{Character.class, char.class}, new JdbcType[]{null}, new CharacterTypeHandler());
     register(String.class, null, StringTypeHandler.INSTANCE);
     register(Reader.class, null, new ClobReaderTypeHandler());
     register(BigInteger.class, null, new BigIntegerTypeHandler());
@@ -123,12 +106,12 @@ public final class TypeHandlerRegistry {
     // These type handlers are used only for specific combinations of Java type and JDBC type.
     register(String.class, JdbcType.CLOB, ClobTypeHandler.INSTANCE);
     register(String.class, JdbcType.NCLOB, NClobTypeHandler.INSTANCE);
-    register(new Type[] { String.class }, new JdbcType[] { JdbcType.NCHAR, JdbcType.NVARCHAR, JdbcType.LONGNVARCHAR },
-        NStringTypeHandler.INSTANCE);
-    register(new Type[] { Byte[].class }, new JdbcType[] { JdbcType.BLOB, JdbcType.LONGVARBINARY },
-        new BlobByteObjectArrayTypeHandler());
-    register(new Type[] { byte[].class }, new JdbcType[] { JdbcType.BLOB, JdbcType.LONGVARBINARY },
-        BlobTypeHandler.INSTANCE);
+    register(new Type[]{String.class}, new JdbcType[]{JdbcType.NCHAR, JdbcType.NVARCHAR, JdbcType.LONGNVARCHAR},
+      NStringTypeHandler.INSTANCE);
+    register(new Type[]{Byte[].class}, new JdbcType[]{JdbcType.BLOB, JdbcType.LONGVARBINARY},
+      new BlobByteObjectArrayTypeHandler());
+    register(new Type[]{byte[].class}, new JdbcType[]{JdbcType.BLOB, JdbcType.LONGVARBINARY},
+      BlobTypeHandler.INSTANCE);
     register(Date.class, JdbcType.DATE, DateOnlyTypeHandler.INSTANCE);
     register(Date.class, JdbcType.TIME, TimeOnlyTypeHandler.INSTANCE);
     register(String.class, JdbcType.SQLXML, new SqlxmlTypeHandler());
@@ -173,9 +156,7 @@ public final class TypeHandlerRegistry {
    * Set a default {@link TypeHandler} class for {@link Enum}. A default {@link TypeHandler} is
    * {@link org.apache.ibatis.type.EnumTypeHandler}.
    *
-   * @param typeHandler
-   *          a type handler class for {@link Enum}
-   *
+   * @param typeHandler a type handler class for {@link Enum}
    * @since 3.4.5
    */
   public void setDefaultEnumTypeHandler(@SuppressWarnings("rawtypes") Class<? extends TypeHandler> typeHandler) {
@@ -306,7 +287,7 @@ public final class TypeHandlerRegistry {
         if (Enum.class.isAssignableFrom(clazz)) {
           Class<?> enumClass = clazz.isAnonymousClass() ? clazz.getSuperclass() : clazz;
           TypeHandler<?> enumHandler = getInstance(enumClass, defaultEnumTypeHandler);
-          register(new Type[] { enumClass }, new JdbcType[] { jdbcType }, enumHandler);
+          register(new Type[]{enumClass}, new JdbcType[]{jdbcType}, enumHandler);
           return enumHandler;
         }
       }
@@ -383,7 +364,7 @@ public final class TypeHandlerRegistry {
   }
 
   private void register(Type mappedJavaType, TypeHandler<?> handler) {
-    register(new Type[] { mappedJavaType }, mappedJdbcTypes(handler.getClass()), handler);
+    register(new Type[]{mappedJavaType}, mappedJdbcTypes(handler.getClass()), handler);
   }
 
   @Deprecated(since = "3.6.0", forRemoval = true)
@@ -394,7 +375,7 @@ public final class TypeHandlerRegistry {
   // java type + jdbc type + handler
 
   public void register(Type mappedJavaType, JdbcType mappedJdbcType, TypeHandler<?> handler) {
-    register(new Type[] { mappedJavaType }, new JdbcType[] { mappedJdbcType }, handler);
+    register(new Type[]{mappedJavaType}, new JdbcType[]{mappedJdbcType}, handler);
   }
 
   private void register(Type[] mappedJavaTypes, JdbcType[] mappedJdbcTypes, TypeHandler<?> handler) {
@@ -418,7 +399,7 @@ public final class TypeHandlerRegistry {
           Map<JdbcType, TypeHandler<?>> map = (v == null || v == NULL_TYPE_HANDLER_MAP ? new HashMap<>() : v);
           for (JdbcType jdbcType : mappedJdbcTypes) {
             map.merge(jdbcType, handler, (handler1, handler2) -> handler1.equals(handler2) ? handler1
-                : new ConflictedTypeHandler((Class<?>) rawType, jdbcType, handler1, handler2));
+              : new ConflictedTypeHandler((Class<?>) rawType, jdbcType, handler1, handler2));
           }
           return map;
         });
@@ -446,13 +427,13 @@ public final class TypeHandlerRegistry {
   }
 
   public void register(Type mappedJavaType, Class<?> handlerClass) {
-    register(new Type[] { mappedJavaType }, mappedJdbcTypes(handlerClass), handlerClass);
+    register(new Type[]{mappedJavaType}, mappedJdbcTypes(handlerClass), handlerClass);
   }
 
   // java type + jdbc type + handler type
 
   public void register(Type mappedJavaType, JdbcType mappedJdbcType, Class<?> handlerClass) {
-    register(new Type[] { mappedJavaType }, new JdbcType[] { mappedJdbcType }, handlerClass);
+    register(new Type[]{mappedJavaType}, new JdbcType[]{mappedJdbcType}, handlerClass);
   }
 
   private void register(Type[] mappedJavaTypes, JdbcType[] mappedJdbcTypes, Class<?> handlerClass) {
@@ -494,7 +475,7 @@ public final class TypeHandlerRegistry {
       }
       return jdbcTypes;
     }
-    return new JdbcType[] { null };
+    return new JdbcType[]{null};
   }
 
   // Construct a handler (used also from Builders)
@@ -548,7 +529,6 @@ public final class TypeHandlerRegistry {
    * Gets the type handlers. Used by mybatis-guice.
    *
    * @return the type handlers
-   *
    * @since 3.2.2
    */
   public Collection<TypeHandler<?>> getTypeHandlers() {
