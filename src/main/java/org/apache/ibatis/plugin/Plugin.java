@@ -41,9 +41,12 @@ public class Plugin implements InvocationHandler {
   }
 
   public static Object wrap(Object target, Interceptor interceptor) {
+    // 1. 解析拦截器上的 @Intercepts 和 @Signature 注解
     Map<Class<?>, Set<Method>> signatureMap = getSignatureMap(interceptor);
     Class<?> type = target.getClass();
+    // 2. 获取目标对象实现的接口中，哪些在 signatureMap 中声明了
     Class<?>[] interfaces = getAllInterfaces(type, signatureMap);
+    // 3. 只有匹配的接口才创建代理，否则直接返回原对象
     if (interfaces.length > 0) {
       return Proxy.newProxyInstance(type.getClassLoader(), interfaces, new Plugin(target, interceptor, signatureMap));
     }
